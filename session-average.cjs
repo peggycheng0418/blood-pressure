@@ -1,0 +1,9 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/app.js'),'utf8');const data={},warning={};const context=vm.createContext({bloodPressureGrade(){return {hint:'請再次量測並聯絡醫療人員。'}},localStorage:{setItem(k,v){data[k]=v}},records:[],$:()=>warning});
+for(const name of ['sessionAverage','sessionReadings','validReading','hasHighReading','checkHighReadings','persist']){const line=source.split('\n').find(line=>line.startsWith('function '+name+'('));vm.runInContext(line,context)}
+assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(sessionAverage([{sys:128,dia:76,pulse:66},{sys:124,dia:74,pulse:64}]))',context)),{sys:126,dia:75,pulse:65});
+assert.equal(vm.runInContext('validReading({sys:120,dia:140,pulse:66})',context),false);assert.equal(vm.runInContext('validReading({sys:120,dia:70,pulse:NaN})',context),false);
+vm.runInContext("persist([{id:'one',sys:126,dia:75,pulse:65,measurements:[{sys:128,dia:76,pulse:66},{sys:124,dia:74,pulse:64}]}])",context);assert.deepEqual(JSON.parse(data['bp-records-v1']),[{id:'one',sys:126,dia:75,pulse:65}]);
+assert.equal(vm.runInContext('sessionReadings({sys:126,dia:75,pulse:65,measurements:[{sys:128,dia:76,pulse:66},{sys:124,dia:74,pulse:64}]}).length',context),1);
+for(const [sys,dia,expected] of [[179,119,false],[180,70,true],[130,120,true],[NaN,120,false]]){context.test={sys,dia};assert.equal(vm.runInContext('hasHighReading(test)',context),expected)}
+vm.runInContext('checkHighReadings([{sys:185,dia:124},{sys:110,dia:70}])',context);assert.equal(warning.hidden,false);assert.match(warning.textContent,/其中一次/);vm.runInContext('checkHighReadings([{sys:120,dia:70}])',context);assert.equal(warning.hidden,true);assert(!source.includes('...average,measurements'));console.log('PASS averages-only persistence, legacy raw values removed, validation, transient high reading reminder');
